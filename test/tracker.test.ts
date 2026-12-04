@@ -72,21 +72,74 @@ function makeTracker(extra: Partial<TrackerConfig> = {}, sess = session()) {
 }
 
 describe("batching", () => {
-  it("sends one batch 2 s (here 50 ms) after the LAST action", async () => {
+  it("sends one batch per window (2 min, here 50 ms) counted from the FIRST event", async () => {
     const { tracker, fetcher } = makeTracker();
     await tracker.start();
     tracker.track("click", { feature: "documents" });
     await wait(30);
     tracker.track("click", { feature: "documents" });
-    await wait(30);
+    await wait(10);
     tracker.track("download", { feature: "documents" });
+    assert.equal(fetcher.calls.length, 0, "reads wait for the window");
     await wait(30);
-    assert.equal(fetcher.calls.length, 0, "debounce must reset on every event");
-    await wait(60);
-    assert.equal(fetcher.calls.length, 1);
+    // 70 ms after the first event: a debounce would still be waiting.
+    assert.equal(fetcher.calls.length, 1, "later events must not move the window");
     assert.equal(fetcher.calls[0].body.events.length, 3);
     assert.equal(fetcher.calls[0].body.token, "tok-1");
     assert.equal(fetcher.calls[0].body.sdk.name, "kavion-one-user-tracker");
+    await tracker.shutdown();
+  });
+
+  for (const type of ["create", "update", "delete", "upload", "status_change"] as const) {
+    it(`sends a ${type} event at once, with what is queued`, async () => {
+      const { tracker, fetcher } = makeTracker({}, session({ flush_delay_ms: 60_000 }));
+      await tracker.start();
+      tracker.track("page_view", { feature: "documents" });
+      tracker.track(type, { feature: "documents" });
+      await wait(5);
+      assert.equal(fetcher.calls.length, 1);
+      assert.deepEqual(fetcher.calls[0].body.events.map((e) => e.type), ["page_view", type]);
+      await tracker.shutdown();
+    });
+  }
+
+  it("sends a click on a Delete button at once, other clicks wait", async () => {
+    const { tracker, fetcher } = makeTracker({}, session({ flush_delay_ms: 60_000 }));
+    await tracker.start();
+    tracker.track("click", { feature: "documents", props: { intent: "download" } });
+    await wait(5);
+    assert.equal(fetcher.calls.length, 0);
+    tracker.track("click", { feature: "documents", props: { intent: "delete" } });
+    await wait(5);
+    assert.equal(fetcher.calls.length, 1);
+    assert.equal(fetcher.calls[0].body.events.length, 2);
+    await tracker.shutdown();
+  });
+
+  it("immediateTypes overrides the default list", async () => {
+    const { tracker, fetcher } = makeTracker({ immediateTypes: ["view"] }, session({ flush_delay_ms: 60_000 }));
+    await tracker.start();
+    tracker.track("delete", { feature: "documents" });
+    await wait(5);
+    assert.equal(fetcher.calls.length, 0);
+    tracker.track("view", { feature: "documents" });
+    await wait(5);
+    assert.equal(fetcher.calls.length, 1);
+    await tracker.shutdown();
+  });
+
+  it("sends what was left from the last page as soon as it starts", async () => {
+    const storage = memoryStorage();
+    const left = sanitizeEvent({
+      event_id: "old-1", ts: new Date().toISOString(), seq: 1, session_id: "s", action_id: null,
+      type: "click", action: "documents.click", feature: "documents",
+    } as ClientEvent);
+    storage.setItem("kt_pending_v1", JSON.stringify([left]));
+    const { tracker, fetcher } = makeTracker({ storage }, session({ flush_delay_ms: 60_000 }));
+    await tracker.start();
+    await wait(5);
+    assert.equal(fetcher.calls.length, 1);
+    assert.equal(fetcher.calls[0].body.events[0].event_id, "old-1");
     await tracker.shutdown();
   });
 

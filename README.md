@@ -7,8 +7,16 @@ ingest endpoint (the AWS Lambda behind API Gateway, or the xtract-api
 `POST /api/v1/user-tracker/ingest/` fallback).
 
 - Zero runtime dependencies, ESM + CJS + TypeScript types, SSR-safe.
-- **2-second debounce**: a batch goes out 2 s after the *last* action. If
-  nothing happened, nothing is sent.
+- **When it sends**:
+  - create / update / delete (also upload, status change, restore, form
+    submit, and clicks on Delete / Upload / Restore buttons): **at once**,
+    together with whatever is queued;
+  - everything else (page views, clicks, views, downloads): one batch
+    **2 minutes after the first queued event** (`flushDelayMs`, or the
+    session's `flush_delay_ms`); later events join that batch;
+  - on page entry (what the start recorded, plus events left over from the
+    last page) and on page exit;
+  - nothing happened: nothing is sent.
 - Identity is never taken from the browser: every request carries a short-lived
   HMAC token issued by the backend, and the ingest side stamps the user from it.
 - Never reads form input values.

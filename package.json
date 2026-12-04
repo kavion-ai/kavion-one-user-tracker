@@ -1,7 +1,7 @@
 {
   "name": "kavion-one-user-tracker",
-  "version": "0.2.0",
-  "description": "Browser SDK that records Kavion One user activity (page views, clicks, downloads, shares, deletes, uploads) and ships it in 2-second batches to the User Tracker ingest Lambda or API.",
+  "version": "0.3.0",
+  "description": "Browser SDK that records Kavion One user activity (page views, clicks, downloads, shares, deletes, uploads) and ships it in batches (create/update/delete at once, the rest every 2 minutes) to the User Tracker ingest Lambda or API.",
   "license": "UNLICENSED",
   "private": false,
   "author": "Kavion",

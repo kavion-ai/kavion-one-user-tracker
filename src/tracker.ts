@@ -24,7 +24,7 @@ import {
 } from "./utils.js";
 
 export const SDK_NAME = "kavion-one-user-tracker";
-export const SDK_VERSION = "0.2.0";
+export const SDK_VERSION = "0.3.0";
 
 const SESSION_ID_KEY = "kt_session_id";
 const SEQ_KEY = "kt_seq";
@@ -33,6 +33,23 @@ const PENDING_KEY = "kt_pending_v1";
 const MAX_PENDING = 1000;
 const TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
 const ACTION_WINDOW_MS = 5000;
+const DEFAULT_FLUSH_INTERVAL_MS = 120_000;
+
+/**
+ * Event types sent at once: the user created, changed or deleted something
+ * (C/U/D), so the record should not wait for the next batch window.
+ */
+export const IMMEDIATE_TYPES: readonly TrackerEventType[] = [
+  "create",
+  "update",
+  "delete",
+  "upload",
+  "status_change",
+  "restore",
+  "form_submit",
+];
+/** Click intents (button labels) that start a C/U/D action. */
+const IMMEDIATE_INTENTS = new Set(["delete", "upload", "restore"]);
 const MAX_RETRIES = 3;
 const BASE_BACKOFF_MS = 500;
 const ERROR_LIMIT_PER_MINUTE = 10;
@@ -98,7 +115,9 @@ export class Tracker {
     this.state = "active";
     this.restorePending();
     this.installAutoCapture();
-    if (this.queue.length) this.schedule();
+    // Entering the page: send what the start produced (session start, the
+    // first page view, events left over from the last page) right away.
+    if (this.queue.length) void this.flush();
     return true;
   }
 
@@ -293,22 +312,37 @@ export class Tracker {
   }
 
   // ------------------------------------------------------------------
-  // Queue + debounce
+  // Queue + batch window
   // ------------------------------------------------------------------
 
+  /**
+   * C/U/D events (and a full batch) go out at once, together with whatever
+   * is queued. Everything else waits for the batch window.
+   */
   private enqueue(event: ClientEvent): void {
     this.queue.push(event);
     if (this.state !== "active") return; // sent once start() finishes
-    if (this.queue.length >= this.batchSize()) {
+    if (this.queue.length >= this.batchSize() || this.isImmediate(event)) {
       void this.flush();
       return;
     }
     this.schedule();
   }
 
-  /** (Re)starts the debounce: a batch goes out N ms after the last action. */
+  private isImmediate(event: ClientEvent): boolean {
+    const types = this.config.immediateTypes ?? IMMEDIATE_TYPES;
+    if (types.includes(event.type)) return true;
+    const intent = event.props && (event.props as Record<string, unknown>).intent;
+    return event.type === "click" && typeof intent === "string" && IMMEDIATE_INTENTS.has(intent);
+  }
+
+  /**
+   * Opens the batch window on the first queued event: the batch goes out
+   * N ms later. Later events join it without moving it, so a busy user
+   * still sends at most one batch per window.
+   */
   private schedule(): void {
-    this.clearTimer();
+    if (this.timer) return;
     this.timer = setTimeout(() => {
       this.timer = null;
       void this.flush();
@@ -323,7 +357,7 @@ export class Tracker {
   }
 
   private flushDelay(): number {
-    return this.session?.flush_delay_ms ?? this.config.flushDelayMs ?? 2000;
+    return this.session?.flush_delay_ms ?? this.config.flushDelayMs ?? DEFAULT_FLUSH_INTERVAL_MS;
   }
 
   private batchSize(): number {

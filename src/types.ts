@@ -156,8 +156,15 @@ export interface TrackerConfig {
   /** Stripped from `location.pathname` before `resolveFeature` (e.g. `/xtract`). */
   basePath?: string;
   autoCapture?: AutoCaptureOptions;
-  /** Debounce before a batch is sent. Default 2000 (session may override). */
+  /**
+   * Batch window: events wait at most this long, counted from the first
+   * queued one. Default 120000 (2 min); the session's `flush_delay_ms`
+   * wins. C/U/D events (see `immediateTypes`) never wait.
+   */
   flushDelayMs?: number;
+  /** Event types sent at once. Default `IMMEDIATE_TYPES` (create, update,
+   *  delete, upload, status_change, restore, form_submit). */
+  immediateTypes?: readonly TrackerEventType[];
   /** Events per request, capped at 500. Default 100. */
   maxBatchSize?: number;
   debug?: boolean;

@@ -13,7 +13,7 @@ import type {
   TrackOptions,
 } from "./types.js";
 
-export { Tracker, SDK_NAME, SDK_VERSION, HEADER_ACTION, HEADER_SESSION } from "./tracker.js";
+export { Tracker, SDK_NAME, SDK_VERSION, HEADER_ACTION, HEADER_SESSION, IMMEDIATE_TYPES } from "./tracker.js";
 export { EVENT_TYPES } from "./types.js";
 export type {
   AutoCaptureOptions,
