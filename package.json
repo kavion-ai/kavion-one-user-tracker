@@ -1,0 +1,52 @@
+{
+  "name": "kavion-one-user-tracker",
+  "version": "0.2.0",
+  "description": "Browser SDK that records Kavion One user activity (page views, clicks, downloads, shares, deletes, uploads) and ships it in 2-second batches to the User Tracker ingest Lambda or API.",
+  "license": "UNLICENSED",
+  "private": false,
+  "author": "Kavion",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kavion-ai/kavion-one-user-tracker.git"
+  },
+  "homepage": "https://github.com/kavion-ai/kavion-one-user-tracker#readme",
+  "bugs": {
+    "url": "https://github.com/kavion-ai/kavion-one-user-tracker/issues"
+  },
+  "keywords": [
+    "kavion",
+    "tracking",
+    "analytics",
+    "audit"
+  ],
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js",
+      "default": "./dist/esm/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "clean": "node scripts/clean.mjs",
+    "build": "npm run clean && tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && tsc -p tsconfig.types.json && node scripts/write-module-types.mjs",
+    "test": "node scripts/clean.mjs .test-build && tsc -p tsconfig.test.json && node scripts/run-tests.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "typescript": "^5.4.0"
+  }
+}
